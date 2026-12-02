@@ -1,5 +1,5 @@
 import { WorldMap, TERRAIN, FEATURES, BIOMES, CROPS, LIVESTOCK, GEO_RESOURCES } from './map.js';
-import { Renderer } from './renderer.js';
+import { Renderer, CIV_COLORS } from './renderer.js';
 import { generateWorld } from './worldgen.js';
 import { Game, ROUND_MS } from './game.js';
 import { placeCivilizations, CIV_COUNT } from './spawn.js';
@@ -116,6 +116,8 @@ const gEl = {
   status: document.getElementById('g-status'), meter: document.getElementById('g-meter'),
   mode: document.getElementById('g-mode'), decision: document.getElementById('g-decision'),
   list: document.getElementById('g-log-list'),
+  foodToggle: document.getElementById('g-food-toggle'), foodSummary: document.getElementById('g-food-summary'),
+  foodBody: document.getElementById('g-food-body'),
 };
 const STATUS_TEXT = { start: 'Press Play to begin', player: 'Paused', event: 'Paused for an event - press Play',
                       decision: 'Waiting for your decision', decided: 'Decision made - press Play to continue',
@@ -140,6 +142,7 @@ window.addEventListener('keydown', (e) => {
 let drawnVersion = -1, seenExplore = -1;
 function updateGameUI() {
   if (game.explore && game.explore.version !== seenExplore) { seenExplore = game.explore.version; view.dirty = true; }   // territory changed: redraw
+  renderFood();
   gEl.round.textContent = `Round ${game.round}`;
   const waiting = game.status === 'decision';
   gEl.status.textContent = game.status === 'running' ? `Running \u00d7${game.speed}` : STATUS_TEXT[game.status];
@@ -160,6 +163,63 @@ function updateGameUI() {
       ev.options.map((o, i) => `<button data-i="${i}">${esc(o.label)}</button>`).join('') +
       `</div><p class="note">The game waits until you choose, then press Play to continue.</p>`;
   }
+}
+
+// ---- food box: how much food each civilization makes and how that is calculated ----
+const MODE_TEXT = { exploit: 'Exploiting', explore: 'Exploring' };
+let foodOpen = false, foodKey = '', openCivs = new Set();
+const whole = (n) => Math.round(n).toLocaleString();
+const tenth = (n) => (Math.round(n * 10) / 10).toLocaleString();
+
+gEl.foodToggle.onclick = () => {
+  foodOpen = !foodOpen;
+  gEl.foodToggle.setAttribute('aria-expanded', String(foodOpen));
+  gEl.foodBody.hidden = !foodOpen;
+  foodKey = '';                                           // draw straight away
+};
+gEl.foodBody.addEventListener('toggle', (e) => {          // remember which civilizations are opened
+  const d = e.target;
+  if (d && d.dataset && d.dataset.k !== undefined) { if (d.open) openCivs.add(Number(d.dataset.k)); else openCivs.delete(Number(d.dataset.k)); }
+}, true);
+
+function foodHtml() {
+  const ex = game.explore;
+  let html = `<p class="food-note">Food of a tile = baseline x terrain multipliers x resource total. The resource total adds up: ` +
+    `1 + the sum of (bonus - 1). Exploiting: tiles produce food. Exploring: stored food turns into points (100 food = 1 point). ` +
+    `Every civilization also gets 10 points each round.</p>`;
+  ex.civs.forEach((c, k) => {
+    const b = ex.breakdown(k), you = k === game.playerCiv, mods = { river: 0, hills: 0, mountains: 0, volcano: 0 };
+    for (const z of b.zones) for (const m of Object.keys(mods)) mods[m] += z[m];
+    html += `<details data-k="${k}"${openCivs.has(k) ? ' open' : ''}><summary>` +
+      `<i class="chip" style="background:${CIV_COLORS[k % CIV_COLORS.length]}"></i><b>Civilization ${k + 1}${you ? ' (you)' : ''}</b>` +
+      `<em class="m-${c.mode}">${MODE_TEXT[c.mode]}</em><span>${whole(b.total)} / round</span></summary><div class="civ-body">` +
+      `<p>Stored food <b>${whole(c.food)}</b> &middot; points <b>${tenth(c.points)}</b> &middot; tiles <b>${c.tiles.length}</b></p>` +
+      `<table><tr><th>Zone</th><th>Tiles</th><th>Tile food</th><th>Resources</th><th>Food</th></tr>` +
+      b.zones.map(z => `<tr><td>${esc(z.name)} <small>base ${z.baseline}</small></td><td>${z.tiles}</td><td>${tenth(z.terrainSum)}</td>` +
+        `<td>&times;${z.resourceTotal}</td><td>${whole(z.output)}</td></tr>`).join('') + `</table>`;
+    for (const z of b.zones) {
+      if (z.resources.length) html += `<p class="res">${esc(z.name)}: ${z.resources.map(r => `${esc(r.name)} &times;${r.bonus}`).join(', ')}` +
+        ` &rarr; 1 + ${z.resources.map(r => r.bonus - 1).join(' + ')} = ${z.resourceTotal}</p>`;
+    }
+    const terr = [['river', '1.5'], ['hills', '0.5'], ['mountains', '0.25'], ['volcano', '2']].filter(([m]) => mods[m])
+      .map(([m, x]) => `${m} &times;${x} on ${mods[m]} tile${mods[m] === 1 ? '' : 's'}`);
+    html += `<p class="terr">Terrain: ${terr.length ? terr.join(', ') : 'no multipliers yet'}.</p></div></details>`;
+  });
+  return html;
+}
+
+function renderFood() {
+  const ex = game.explore;
+  if (!ex) return;
+  const key = `${game.round}|${ex.version}|${game.entries.length}|${foodOpen}`;
+  if (key === foodKey) return;
+  foodKey = key;
+  const p = game.playerCiv;
+  gEl.foodSummary.textContent = p >= 0 ? `you: ${whole(ex.breakdown(p).total)} / round, ${MODE_TEXT[ex.civs[p].mode].toLowerCase()}` : '';
+  if (!foodOpen) return;
+  const scroll = gEl.foodBody.scrollTop;                  // keep the reading position while the numbers refresh
+  gEl.foodBody.innerHTML = foodHtml();
+  gEl.foodBody.scrollTop = scroll;
 }
 
 // A new world means a new game; ask first if one is running.
@@ -304,6 +364,9 @@ function generate(seed) {
   game.startExploration(map);                            // exploration starts from the spawn tiles (read-only on the map)
   view.civs = game.civs;
   view.owner = game.explore.owner;
+  view.playerCiv = game.playerCiv;
+  openCivs = new Set([game.playerCiv]);                  // your civilization starts opened in the food box
+  foodKey = '';
   seenExplore = -1;
   paint(); renderReport();
 }

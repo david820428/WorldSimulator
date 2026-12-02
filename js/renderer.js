@@ -10,7 +10,7 @@ const MAX_ZOOM = 3;
 // corner k to k+1 and faces map direction EDGE_DIR[k] (0 E, 1 NE, 2 NW, 3 W, 4 SW, 5 SE).
 const HEX_CORNER = [0, 1, 2, 3, 4, 5].map(k => [Math.cos((60 * k - 90) * Math.PI / 180), Math.sin((60 * k - 90) * Math.PI / 180)]);
 const EDGE_DIR = [1, 0, 5, 4, 3, 2];
-const CIV_COLORS = ['#c0392b', '#2e86c1', '#d4a017', '#7d3c98', '#1e8449', '#ca6f1e', '#17a2b8', '#b03a6f', '#5d6d7e', '#8e5b3a'];
+export const CIV_COLORS = ['#c0392b', '#2e86c1', '#d4a017', '#7d3c98', '#1e8449', '#ca6f1e', '#17a2b8', '#b03a6f', '#5d6d7e', '#8e5b3a'];
 
 export class Renderer {
   constructor(canvas, map) {
@@ -35,6 +35,7 @@ export class Renderer {
     this.artStyle = 'none';                              // 'none' = flat colours, 'hard' or 'organic' = illustrated
     this.civs = [];                                      // starting tiles of the civilizations (set by main.js)
     this.owner = null;                                   // who has explored each tile (set by main.js)
+    this.playerCiv = -1;                                 // which civilization the player leads (set by main.js)
     this.hover = null;
     this.dirty = true;
     this.resize();
@@ -222,6 +223,7 @@ export class Renderer {
         ctx.lineJoin = 'round'; ctx.lineCap = 'round';
         ctx.fillStyle = 'rgba(255, 255, 255, 0.6)';                     // pale disc so the flag stands out on any terrain
         ctx.beginPath(); ctx.arc(0, 0, 0.62 * s, 0, Math.PI * 2); ctx.fill();
+        if (k === this.playerCiv) { ctx.strokeStyle = '#e3b341'; ctx.lineWidth = 0.1 * s; ctx.stroke(); }   // gold ring: your civilization
         ctx.strokeStyle = '#3a3128'; ctx.lineWidth = 0.07 * s;           // pole
         ctx.beginPath(); ctx.moveTo(-0.1 * s, 0.4 * s); ctx.lineTo(-0.1 * s, -0.46 * s); ctx.stroke();
         ctx.fillStyle = CIV_COLORS[k % CIV_COLORS.length]; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 0.045 * s;   // pennant

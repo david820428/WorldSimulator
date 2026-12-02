@@ -110,3 +110,38 @@ body { font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: v
 @media (max-width: 700px) { .log { display: none; } }
 
 #report p.warn { color: var(--accent); }
+
+/* ---- right-hand column: event log + collapsible food box ---- */
+.side { position: fixed; top: calc(60px + env(safe-area-inset-top, 0px)); right: 12px; bottom: 150px; width: 330px;
+        display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.side .panel { position: static; pointer-events: auto; }
+.side .log { width: auto; max-height: none; flex: 1 1 90px; min-height: 70px; overflow: auto; }
+.side .food { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.food-head { display: flex; align-items: baseline; gap: 8px; width: 100%; background: none; border: 0; color: var(--text);
+             font: inherit; text-align: left; padding: 8px 10px; cursor: pointer; }
+.food-head span { font: 600 12px/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.food-head small { flex: 1; color: var(--accent); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.food-head i { font-style: normal; color: var(--muted); transition: transform .15s; }
+.food-head[aria-expanded="true"] i { transform: rotate(90deg); }
+.food-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+.food-body { overflow: auto; padding: 0 10px 8px; font-size: 12px; border-top: 1px solid var(--line); }
+.food-body[hidden] { display: none; }
+.food-note { margin: 8px 0; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+.food details { border-top: 1px solid var(--line); }
+.food summary { display: flex; align-items: center; gap: 6px; padding: 6px 0; cursor: pointer; list-style: none; }
+.food summary::-webkit-details-marker { display: none; }
+.food summary b { font-weight: 600; }
+.food summary em { font-style: normal; font-size: 11px; color: var(--muted); }
+.food summary em.m-explore { color: #8fc0e0; }
+.food summary em.m-exploit { color: #b8d08a; }
+.food summary span { margin-left: auto; font-variant-numeric: tabular-nums; color: var(--accent); }
+.food .chip { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.food .civ-body p { margin: 0 0 6px; color: var(--muted); }
+.food .civ-body p b { color: var(--text); font-weight: 600; }
+.food table { width: 100%; border-collapse: collapse; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.food th { text-align: right; font-weight: 500; color: var(--muted); padding: 2px 3px; }
+.food td { text-align: right; padding: 2px 3px; border-top: 1px solid var(--line); }
+.food th:first-child, .food td:first-child { text-align: left; }
+.food td small { color: var(--muted); }
+.food .res, .food .terr { font-size: 11.5px; }
+@media (max-width: 700px) { .side { display: none; } }

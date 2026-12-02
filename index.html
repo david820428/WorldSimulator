@@ -45,10 +45,19 @@
 
   <aside class="panel decision-card" id="g-decision" hidden aria-live="polite"></aside>
 
-  <aside class="panel log" id="g-log" aria-label="Event log">
-    <h2>Events</h2>
-    <ol id="g-log-list"></ol>
-  </aside>
+  <div class="side">
+    <aside class="panel log" id="g-log" aria-label="Event log">
+      <h2>Events</h2>
+      <ol id="g-log-list"></ol>
+    </aside>
+
+    <aside class="panel food" id="g-food" aria-label="Food production">
+      <button class="food-head" id="g-food-toggle" aria-expanded="false">
+        <span>Food production</span><small id="g-food-summary"></small><i aria-hidden="true">&#9656;</i>
+      </button>
+      <div class="food-body" id="g-food-body" hidden></div>
+    </aside>
+  </div>
 
   <div class="panel game-bar" role="group" aria-label="Game speed">
     <div class="speed">

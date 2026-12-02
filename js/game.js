@@ -4,7 +4,8 @@
 // Time is counted in whole rounds. Speed only changes how fast rounds arrive in real time
 // (normal = one round every ROUND_MS), so outcomes never depend on speed or frame rate.
 //
-// Events (placeholders for now): an information event every 5 rounds, a decision event every 25.
+// Events: a placeholder information event every 5 rounds; every 25 rounds the player decides whether the
+// civilization exploits or explores for the next 25 rounds.
 // What happens when one fires depends on the mode:
 //   1  pause on decisions only  - the game waits for a choice; information goes to the log
 //   2  pause on every event     - information pauses too; the player presses Play to go on
@@ -29,25 +30,19 @@ const INFO_TEXTS = [
   'A storm passes without harm (placeholder).',
   'Children play by the river (placeholder).',
 ];
-const DECISIONS = [
-  { title: 'A fork in the road', text: 'Your people disagree about what to do next (placeholder decision).',
-    options: [{ label: 'Expand outward', result: 'The settlement grows.' },
-              { label: 'Consolidate', result: 'The settlement grows stronger.' },
-              { label: 'Send explorers', result: 'Scouts head into the unknown.' }] },
-  { title: 'A stranger arrives', text: 'A stranger asks to join your people (placeholder decision).',
-    options: [{ label: 'Welcome them', result: 'They share what they know.' },
-              { label: 'Turn them away', result: 'They leave at dawn.' },
-              { label: 'Watch and wait', result: 'They are quietly observed.' }] },
-];
+// The decision at every 25th round: how the player's civilization spends the next 25 rounds.
+const MODE_DECISION = {
+  title: 'Exploit or explore?',
+  text: 'Choose how your civilization spends the next 25 rounds.',
+  options: [{ label: 'Exploit', result: 'Tiles produce food; nothing is explored.', mode: 'exploit' },
+            { label: 'Explore', result: 'Stored food is spent to unlock new tiles.', mode: 'explore' }],
+};
 
 // Events that fire at the end of a round, in a fixed order (information first).
 export function eventsForRound(round) {
   const out = [];
   if (round % INFO_EVERY === 0) out.push({ type: 'info', round, text: INFO_TEXTS[(round / INFO_EVERY - 1) % INFO_TEXTS.length] });
-  if (round % DECISION_EVERY === 0) {
-    const d = DECISIONS[(round / DECISION_EVERY - 1) % DECISIONS.length];
-    out.push({ type: 'decision', round, ...d });
-  }
+  if (round % DECISION_EVERY === 0) out.push({ type: 'decision', round, ...MODE_DECISION });
   return out;
 }
 
@@ -75,7 +70,13 @@ export class Game {
   // Start the exploration system from the civilizations' spawn tiles. The map is only read.
   startExploration(map) {
     this.explore = new Exploration(map, this.civs, `${this.seed}:${this.salt}`);
+    if (this.civs.length) {                // one civilization, chosen at random, is the player's
+      this.explore.setPlayer(Math.floor(this.rand() * this.civs.length));
+      this.log('system', `You lead civilization ${this.explore.playerCiv + 1}.`, 0);
+    }
   }
+
+  get playerCiv() { return this.explore ? this.explore.playerCiv : -1; }
 
   // Remember the starting positions and tell the player how many fitted.
   setSpawn({ tiles, wanted }) {
@@ -137,6 +138,7 @@ export class Game {
     this.pending = null;
     this.pauseReason = 'decided';          // settled, but still paused until the player presses Play
     this.log('decision', `You chose "${ev.options[index].label}" for "${ev.title}". ${ev.options[index].result}`);
+    this.applyOption(ev.options[index]);
     this.drain();                          // more events from the same round may be waiting
     return true;                           // the game stays paused until the player presses Play
   }
@@ -181,6 +183,12 @@ export class Game {
   autoChoose(ev, note = '') {
     const opt = ev.options[Math.floor(this.rand() * ev.options.length)];
     this.log('auto', `${note}The system chose "${opt.label}" for "${ev.title}". ${opt.result}`, ev.round);
+    this.applyOption(opt);
+  }
+
+  // A chosen option that carries a mode switches the player's civilization to it.
+  applyOption(opt) {
+    if (opt.mode && this.explore && this.explore.playerCiv >= 0) this.explore.setMode(this.explore.playerCiv, opt.mode);
   }
 
   stop(reason) {

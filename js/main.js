@@ -168,9 +168,11 @@ function updateGameUI() {
 // ---- food box: how much food each civilization makes and how that is calculated ----
 const MODE_TEXT = { exploit: 'Exploiting', explore: 'Exploring' };
 let foodOpen = false, foodKey = '', openCivs = new Set();
+const devMode = document.getElementById('dev-mode');     // developer mode: extra debugging details
 const whole = (n) => Math.round(n).toLocaleString();
 const tenth = (n) => (Math.round(n * 10) / 10).toLocaleString();
 
+devMode.onchange = () => { if (game.explore) game.explore.reportStuck = devMode.checked; foodKey = ''; };
 gEl.foodToggle.onclick = () => {
   foodOpen = !foodOpen;
   gEl.foodToggle.setAttribute('aria-expanded', String(foodOpen));
@@ -183,19 +185,24 @@ gEl.foodBody.addEventListener('toggle', (e) => {          // remember which civi
 }, true);
 
 function foodHtml() {
-  const ex = game.explore;
-  let html = `<p class="food-note">Food of a tile = baseline x terrain multipliers x resource total. The resource total adds up: ` +
-    `1 + the sum of (bonus - 1). Exploiting: tiles produce food. Exploring: stored food turns into points (100 food = 1 point). ` +
-    `Every civilization also gets 10 points each round.</p>`;
+  const ex = game.explore, dev = devMode.checked;
+  let html = `<p class="food-note">Food of a tile = baseline x terrain multipliers x resource total (bonuses add up: 1 + the sum of (bonus - 1)). ` +
+    `The homeland tile makes a fixed 1,000. Exploiting: tiles produce food. Exploring: only 20% is produced, and food pays for new tiles. ` +
+    `Storage holds 50,000 plus 100,000 for each strategic resource found (era 1: flint, clay, limestone, granite); food above that is wasted.</p>`;
   ex.civs.forEach((c, k) => {
-    const b = ex.breakdown(k), you = k === game.playerCiv, mods = { river: 0, hills: 0, mountains: 0, volcano: 0 };
+    const b = ex.breakdown(k), info = ex.capacityInfo(k), rate = ex.rate(k), you = k === game.playerCiv;
+    const mods = { river: 0, hills: 0, mountains: 0, volcano: 0 };
     for (const z of b.zones) for (const m of Object.keys(mods)) mods[m] += z[m];
+    const exploring = c.mode === 'explore';
     html += `<details data-k="${k}"${openCivs.has(k) ? ' open' : ''}><summary>` +
       `<i class="chip" style="background:${CIV_COLORS[k % CIV_COLORS.length]}"></i><b>Civilization ${k + 1}${you ? ' (you)' : ''}</b>` +
-      `<em class="m-${c.mode}">${MODE_TEXT[c.mode]}</em><span>${whole(b.total)} / round</span></summary><div class="civ-body">` +
-      `<p>Stored food <b>${whole(c.food)}</b> &middot; points <b>${tenth(c.points)}</b> &middot; tiles <b>${c.tiles.length}</b></p>` +
+      `<em class="m-${c.mode}">${MODE_TEXT[c.mode]}</em><span>${whole(rate)} / round</span></summary><div class="civ-body">` +
+      `<p>Stored food <b>${whole(c.food)}</b> / <b>${whole(info.capacity)}</b> &middot; era <b>${info.era}</b> &middot; tiles <b>${c.tiles.length}</b></p>` +
+      `<p class="cap">Capacity: 50,000 base` + (info.counted.length ? ` + 100,000 &times; ${info.counted.length} (${info.counted.map(esc).join(', ')})` : ' (no strategic resource found yet)') +
+      (info.waiting.length ? `. Found but not usable yet: ${info.waiting.map(esc).join(', ')}` : '') + `.</p>` +
+      `<p class="cap">Production now: <b>${whole(rate)}</b> / round` + (exploring ? ` (20% of ${whole(b.total)} while exploring)` : '') + `</p>` +
       `<table><tr><th>Zone</th><th>Tiles</th><th>Tile food</th><th>Resources</th><th>Food</th></tr>` +
-      b.zones.map(z => `<tr><td>${esc(z.name)} <small>base ${z.baseline}</small></td><td>${z.tiles}</td><td>${tenth(z.terrainSum)}</td>` +
+      b.zones.map(z => `<tr><td>${esc(z.name)} <small>${z.zone === 'homeland' ? 'fixed' : 'base ' + z.baseline}</small></td><td>${z.tiles}</td><td>${tenth(z.terrainSum)}</td>` +
         `<td>&times;${z.resourceTotal}</td><td>${whole(z.output)}</td></tr>`).join('') + `</table>`;
     for (const z of b.zones) {
       if (z.resources.length) html += `<p class="res">${esc(z.name)}: ${z.resources.map(r => `${esc(r.name)} &times;${r.bonus}`).join(', ')}` +
@@ -203,7 +210,13 @@ function foodHtml() {
     }
     const terr = [['river', '1.5'], ['hills', '0.5'], ['mountains', '0.25'], ['volcano', '2']].filter(([m]) => mods[m])
       .map(([m, x]) => `${m} &times;${x} on ${mods[m]} tile${mods[m] === 1 ? '' : 's'}`);
-    html += `<p class="terr">Terrain: ${terr.length ? terr.join(', ') : 'no multipliers yet'}.</p></div></details>`;
+    html += `<p class="terr">Terrain: ${terr.length ? terr.join(', ') : 'no multipliers yet'}.</p>`;
+    if (dev) {                                              // developer only: why a civilization may have stopped growing
+      const next = ex.nextCost(k);
+      html += `<p class="dev">Developer: ` + (next === null ? 'no tile left to explore.'
+        : `next tile costs ${whole(next)} food` + (next > info.capacity ? ' &mdash; STUCK, above the storage capacity.' : '.')) + `</p>`;
+    }
+    html += `</div></details>`;
   });
   return html;
 }
@@ -211,11 +224,12 @@ function foodHtml() {
 function renderFood() {
   const ex = game.explore;
   if (!ex) return;
-  const key = `${game.round}|${ex.version}|${game.entries.length}|${foodOpen}`;
+  const key = `${game.round}|${ex.version}|${game.entries.length}|${foodOpen}|${devMode.checked}`;
   if (key === foodKey) return;
   foodKey = key;
   const p = game.playerCiv;
-  gEl.foodSummary.textContent = p >= 0 ? `you: ${whole(ex.breakdown(p).total)} / round, ${MODE_TEXT[ex.civs[p].mode].toLowerCase()}` : '';
+  gEl.foodSummary.textContent = p >= 0
+    ? `you: ${whole(ex.rate(p))} / round, ${MODE_TEXT[ex.civs[p].mode].toLowerCase()} \u00b7 ${whole(ex.civs[p].food)} / ${whole(ex.capacity(p))}` : '';
   if (!foodOpen) return;
   const scroll = gEl.foodBody.scrollTop;                  // keep the reading position while the numbers refresh
   gEl.foodBody.innerHTML = foodHtml();
@@ -364,6 +378,7 @@ function generate(seed) {
   game.startExploration(map);                            // exploration starts from the spawn tiles (read-only on the map)
   view.civs = game.civs;
   view.owner = game.explore.owner;
+  game.explore.reportStuck = devMode.checked;            // developer mode also announces stuck civilizations
   view.playerCiv = game.playerCiv;
   openCivs = new Set([game.playerCiv]);                  // your civilization starts opened in the food box
   foodKey = '';

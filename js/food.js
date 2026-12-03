@@ -5,7 +5,8 @@
 // Zone baselines (food per round): the eight biomes, coastal sea (shallow sea next to land) = 5,
 // lake = 5, shallow sea away from land = 0. Terrain multipliers stack by multiplication:
 // river x1.5, hills x0.5, mountains x0.25, and x2 on a volcano tile or any tile next to one
-// (once, however many volcanoes are near). Resources a civilization has discovered are ADDED:
+// (once, however many volcanoes are near). The homeland (spawn) tile ignores all of this and makes a
+// fixed amount. Resources a civilization has discovered are ADDED:
 //   resource total of a zone = 1 + sum over discovered resources of (bonus - 1)
 // A resource only helps tiles of the zone it is listed for. A discovered resource is kept forever.
 
@@ -68,10 +69,17 @@ export class FoodModel {
     return { total: 1 + items.reduce((s, x) => s + (x.bonus - 1), 0), items };
   }
 
-  // Food per round for a set of tiles, with the numbers behind it.
-  breakdown(tiles, crops, livestock) {
+  // Food per round for a set of tiles, with the numbers behind it. The homeland tile (if given) makes a
+  // fixed `homelandFood`, whatever its terrain, zone or resources.
+  breakdown(tiles, crops, livestock, homeland = -1, homelandFood = 0) {
     const by = new Map();
+    let home = null;
     for (const i of tiles) {
+      if (i === homeland) {
+        home = { zone: 'homeland', name: 'Homeland (fixed)', tiles: 1, baseline: homelandFood, terrainSum: homelandFood,
+                 river: 0, hills: 0, volcano: 0, mountains: 0, resources: [], resourceTotal: 1, output: homelandFood };
+        continue;
+      }
       const z = this.zone[i];
       let r = by.get(z);
       if (!r) { r = { zone: z, name: ZONE_NAME[z], tiles: 0, baseline: ZONE_BASE[z] ?? 0, terrainSum: 0, river: 0, hills: 0, volcano: 0, mountains: 0 }; by.set(z, r); }
@@ -83,6 +91,7 @@ export class FoodModel {
       const res = this.resourceTotal(r.zone, crops, livestock);
       return { ...r, resources: res.items, resourceTotal: res.total, output: r.terrainSum * res.total };
     }).sort((a, b) => b.output - a.output || b.tiles - a.tiles);
+    if (home) zones.unshift(home);
     return { total: zones.reduce((s, z) => s + z.output, 0), zones };
   }
 }
